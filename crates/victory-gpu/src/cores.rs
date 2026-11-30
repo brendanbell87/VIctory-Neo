@@ -68,15 +68,32 @@ fn cpus() -> Vec<Cpu> {
     all
 }
 
+/// How many logical processors the title keeps its own threads to: the
+/// console's sixteen, here the first sixteen.
+const TITLE_CPUS: u8 = 16;
+
 /// The processors `asked` names among `all`: `<first>-<last>` by their
 /// numbers; `auto`, those of every last-level cache but the one processor 0
-/// has, if there is more than one (a processor of two dies). `None`: not
-/// understood, or none.
+/// has, if there is more than one (a processor of two dies), and of those
+/// only the ones past the title's own (`TITLE_CPUS`) where any are. `None`:
+/// not understood, or none.
+///
+/// The title keeps its threads to the first sixteen logical processors. On a
+/// Ryzen whose dies hold sixteen each (9950X3D) that is one die, and the
+/// other die is ours alone. On one whose dies hold twelve (5900X, 7900X) or
+/// that has more caches than dies (3900X: four of six), the title's sixteen
+/// reach past processor 0's cache, and every other cache shared processors
+/// 12 to 15 with the title. There `auto` is 16 and up only (5900X: 16 to 23,
+/// the four cores the title does not use); where nothing is past the title's
+/// sixteen, the other caches as before. `VICTORY_OWN_CPUS=12-23` asks for
+/// the old choice on a 5900X.
 fn own_of(asked: &str, all: &[Cpu]) -> Option<Vec<u32>> {
     let asked = asked.trim();
     let chosen: Vec<u32> = if asked.eq_ignore_ascii_case("auto") {
         let first = all.iter().find(|c| c.logical == 0)?.cache;
-        all.iter().filter(|c| c.cache != first).map(|c| c.id).collect()
+        let others: Vec<&Cpu> = all.iter().filter(|c| c.cache != first).collect();
+        let clear: Vec<u32> = others.iter().filter(|c| c.logical >= TITLE_CPUS).map(|c| c.id).collect();
+        if clear.is_empty() { others.iter().map(|c| c.id).collect() } else { clear }
     } else {
         let (from, to) = asked.split_once('-')?;
         let (from, to) = (from.trim().parse::<u8>().ok()?, to.trim().parse::<u8>().ok()?);
@@ -143,8 +160,16 @@ pub(crate) fn list_threads() -> usize {
 
 /// [`list_threads`] for that many processors of our own, if any are set apart, and that many
 /// logical processors in all.
+///
+/// With processors of our own set apart, three at least: `auto` on a 5900X
+/// is eight processors (four cores), a quarter of which is two, and two
+/// were the slowest on the six-core stand-in above (24.5 against 26.6 to
+/// 28.4 with three).
 fn list_threads_of(own: Option<usize>, logical: usize) -> usize {
-    (own.unwrap_or(logical) / 4).clamp(2, 8)
+    match own {
+        Some(own) => (own / 4).clamp(3, 8),
+        None => (logical / 4).clamp(2, 8),
+    }
 }
 
 /// The processors our own threads run on, where a start names them
@@ -632,6 +657,8 @@ mod tests {
         // Processors of our own (a Ryzen of two dies: the other die's sixteen).
         assert_eq!(list_threads_of(Some(16), 32), 4);
         assert_eq!(list_threads_of(Some(12), 32), 3);
+        // A 5900X's eight past the title's sixteen: three, not two.
+        assert_eq!(list_threads_of(Some(8), 24), 3);
         // None set apart: a quarter of all of them, two to eight.
         for (logical, threads) in [(4, 2), (8, 2), (12, 3), (16, 4), (20, 5), (24, 6), (32, 8), (64, 8)] {
             assert_eq!(list_threads_of(None, logical), threads, "{logical}");
@@ -653,6 +680,21 @@ mod tests {
         assert_eq!(own_of("auto", &one), None);
         assert_eq!(own_of("fast", &all), None);
         assert!(!cpus().is_empty());
+    }
+
+    #[test]
+    fn auto_keeps_off_the_titles_sixteen() {
+        // `n` logical processors, `per` under each last-level cache.
+        let ryzen = |n: u8, per: u8| (0..n).map(|l| Cpu { id: 256 + u32::from(l), logical: l, cache: l / per }).collect::<Vec<_>>();
+        let ids = |from: u32, to: u32| (256 + from..=256 + to).collect::<Vec<u32>>();
+        // 9950X3D: two dies of sixteen; the other die, as before.
+        assert_eq!(own_of("auto", &ryzen(32, 16)), Some(ids(16, 31)));
+        // 5900X / 7900X: two dies of twelve; 12 to 15 are the title's, so 16 to 23.
+        assert_eq!(own_of("auto", &ryzen(24, 12)), Some(ids(16, 23)));
+        // 3900X: four caches of six; 16 to 23 again, not 6 to 23.
+        assert_eq!(own_of("auto", &ryzen(24, 6)), Some(ids(16, 23)));
+        // Asked for by name, the old choice still holds.
+        assert_eq!(own_of("12-23", &ryzen(24, 12)), Some(ids(12, 23)));
     }
 
     #[test]
