@@ -32,6 +32,18 @@ mod compose;
 pub mod console;
 #[cfg(all(windows, feature = "diagnostics"))]
 mod copystat;
+
+/// The layer's own allocations through mimalloc (feature `mimalloc`, on by
+/// default for the `victory` program) in builds without `diagnostics` too,
+/// where `copystat`'s counting allocator, which wraps it there, is not built:
+/// without this the release build took every block from the process heap
+/// and its lock, shared with the title's threads and the drivers (a profile
+/// of the submitting thread in the prologue's cell, Ryzen 9 5900X: 8 to 10 %
+/// of its samples in `RtlAllocateHeap`, `RtlReAllocateHeap` and
+/// `RtlSizeHeap`, most under `RawVec` growth).
+#[cfg(all(windows, feature = "mimalloc", not(feature = "diagnostics")))]
+#[global_allocator]
+static MIMALLOC: mimalloc::MiMalloc = mimalloc::MiMalloc;
 #[cfg(all(windows, feature = "diagnostics"))]
 mod faultbook;
 #[cfg(windows)]
