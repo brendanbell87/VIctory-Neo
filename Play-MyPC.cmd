@@ -15,6 +15,13 @@ if not exist "%VICTORY_GAME_DIR%\game_scarlett_master.exe" (
   echo No game_scarlett_master.exe in "%VICTORY_GAME_DIR%". 1>&2
   exit /b 2
 )
+rem Saves and caches: VILauncher's (your saves are there), unless set already. The layer's own
+rem default (%LOCALAPPDATA%\victory\data) holds another save, one that restarts the intro, which
+rem the title stops in while it streams (its crash report about 40 s in).
+set "vil=%LOCALAPPDATA%\VILauncher"
+if not defined VICTORY_DATA_DIR for /d %%P in ("%vil%\data\brendanbell87_VIctory-Neo\profiles\*") do set "VICTORY_DATA_DIR=%%~fP"
+if not defined VICTORY_CACHE_DIR if exist "%vil%\cache\brendanbell87_VIctory-Neo" set "VICTORY_CACHE_DIR=%vil%\cache\brendanbell87_VIctory-Neo"
+if defined VICTORY_DATA_DIR echo Saves: %VICTORY_DATA_DIR%
 set "runner=%~dp0target\release\victory.exe"
 if not exist "%runner%" (
   echo Build it first: cargo build --release --locked -p victory 1>&2
