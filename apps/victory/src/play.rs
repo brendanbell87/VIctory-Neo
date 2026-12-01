@@ -139,6 +139,13 @@ const SETTINGS: &[(&str, &str)] = &[
     // store that faults is done beside the guard (one that changes nothing is left out)
     ("VICTORY_FAULT_UNLOCKED", "1"),
     ("VICTORY_STORE_BESIDE", "1"),
+    // Big copies in the card's memory compared only where written lately (upstream pull request
+    // 501; docs/speed-methods.md: 40.1 and 40.0 frames a second against 39.4 and 39.0 on a Ryzen 9
+    // 9950X3D, the picture the same cell by cell). On a Ryzen 9 5900X with an RTX 3080 those
+    // compares were 13.6 to 17.6 ms of the submitting thread's 70 to 86 ms a frame (a cutscene at
+    // night, 2026-12-01). `--set VICTORY_LAZY_COMPARE_MB=0` turns it off.
+    ("VICTORY_LAZY_COMPARE_MB", "64"),
+    ("VICTORY_LAZY_NARROW", "1"),
     // On a processor of two dies the layer's own threads keep to the die the title does not use
     ("VICTORY_OWN_CPUS", "auto"),
     // Neo keeps that placement and leaves upstream's own off (its pull request 1093: the whole
