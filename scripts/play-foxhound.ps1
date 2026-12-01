@@ -87,9 +87,10 @@ $settings = @{
     VICTORY_WC_NO_BACK = '1'; VICTORY_WC_NO_BACK_MIN_KB = '1024'
     # The title's page-mapping copies kept without Windows views (no cutscene freezes at scene cuts)
     VICTORY_SOFT_VIEWS = 'copies'
-    # Textures: pool with no blocks made ahead, 32 ms a pass, no catch-up, levels not on demand (sharp)
-    VICTORY_TEXTURE_POOL = '1'; VICTORY_RIPE_BLOCKS = '0'; VICTORY_TEXTURE_NO_WAIT = '1'; VICTORY_TEXTURE_CATCHUP = '0'
-    VICTORY_TEXTURE_STAGE_MS = '32'; VICTORY_LEVELS_ON_DEMAND = '0'
+    # Textures: pool with no blocks made ahead, 24 ms a pass with catch-up, levels not on demand (sharp), as `play`
+    # (apps/victory/src/play.rs) has them: launchers that read this script pass these on to `play` with --set
+    VICTORY_TEXTURE_POOL = '1'; VICTORY_RIPE_BLOCKS = '0'; VICTORY_TEXTURE_NO_WAIT = '1'; VICTORY_TEXTURE_CATCHUP = '1'
+    VICTORY_TEXTURE_STAGE_MS = '24'; VICTORY_LEVELS_ON_DEMAND = '0'
     VICTORY_PRELUDE_UPLOADS = '1'; VICTORY_SHOW_NEW_LATER = '1'; VICTORY_POOL_SMALL = '0'; VICTORY_TABLED_REREAD = '1'
     VICTORY_QUEUE_HOST_TEXTURES = '0'
     # Descriptor heaps' records
@@ -108,10 +109,9 @@ $settings = @{
     # finish them before the world (38-46 s, not 170 s). Intro cutscene 18.5 -> 26-27 FPS, no half-second stalls.
     # The wait stays at 500 ms: at 50 ms a pass a face needs is dropped.
     VICTORY_PIPELINE_LOWEST = '0'; VICTORY_PIPELINE_WORKERS = '12'; VICTORY_PIPELINE_SLOW = '0'
-    # Memory stack (skornuta): unused texture slots given back, old allocators taken anew, small buffers packed
-    VICTORY_SLOT_EVICT = '1'
-    VICTORY_ALLOCATOR_TRIM = '1'
-    VICTORY_BUDGET_PACK = '1'
+    # Not the memory stack (skornuta: VICTORY_SLOT_EVICT, VICTORY_ALLOCATOR_TRIM, VICTORY_BUDGET_PACK), as in `play`:
+    # in the prologue's cell on an RTX 3090 Ti it ran 38.5 frames a second where 39.4 ran without, and the process
+    # held as much memory either way; slots given back are uploaded again. -More @{VICTORY_SLOT_EVICT='1'} etc. turn it on.
 }
 if (-not $SeriesS) {
     if ($Res -eq '1440') { $settings.VICTORY_NATIVE_1440P = '1' }
