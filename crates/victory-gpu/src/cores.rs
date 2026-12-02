@@ -158,6 +158,37 @@ pub(crate) fn list_threads() -> usize {
     list_threads_of(own().map(Vec::len), logical)
 }
 
+/// A helper pool's size where the start does not name it: `default`, but no
+/// more than the physical cores our own threads keep to, where they keep to
+/// some ([`keep_own_threads`]). A pool's caller waits for all of its share,
+/// so helpers beyond the cores run by turns on their second halves. The
+/// pools were sized for a Ryzen 9 9950X3D, whose other die is 8 cores of our
+/// own: there nothing changes (copies 8, under 6, records 6, views 4,
+/// landing 4). On a 5900X, 4 cores of our own: 4 at most.
+pub(crate) fn helpers(default: usize) -> usize {
+    static CORES: std::sync::OnceLock<Option<usize>> = std::sync::OnceLock::new();
+    let cores = *CORES.get_or_init(|| {
+        let own = own()?;
+        let cores = cores_of(own, &cpu_sets());
+        tracing::info!(cores, "helper pools are no larger than the cores of our own (VICTORY_OWN_CPUS)");
+        Some(cores)
+    });
+    capped(default, cores)
+}
+
+/// The physical cores under `own` (set ids) among `sets` (id, class, logical processor, core index).
+fn cores_of(own: &[u32], sets: &[(u32, u8, u8, u8)]) -> usize {
+    let mut cores: Vec<u8> = sets.iter().filter(|s| own.contains(&s.0)).map(|s| s.3).collect();
+    cores.sort_unstable();
+    cores.dedup();
+    cores.len()
+}
+
+/// [`helpers`] for that many cores of our own, if any are set apart: two at the least.
+fn capped(default: usize, cores: Option<usize>) -> usize {
+    cores.map_or(default, |cores| default.min(cores.max(2)))
+}
+
 /// [`list_threads`] for that many processors of our own, if any are set apart, and that many
 /// logical processors in all.
 ///
@@ -659,6 +690,28 @@ mod tests {
         assert_eq!(list_threads_of(Some(12), 32), 3);
         // A 5900X's eight past the title's sixteen: three, not two.
         assert_eq!(list_threads_of(Some(8), 24), 3);
+    }
+
+    #[test]
+    fn helper_pools_fit_the_cores_of_our_own() {
+        use super::{capped, cores_of};
+        // Logical processors two to a core, as with SMT.
+        let sets: Vec<(u32, u8, u8, u8)> = (0..32u8).map(|l| (256 + u32::from(l), 0, l, l / 2)).collect();
+        let ids = |from: u32, to: u32| (256 + from..=256 + to).collect::<Vec<u32>>();
+        // 9950X3D, 16 to 31: 8 cores, so the shipped pools stay as they are.
+        assert_eq!(cores_of(&ids(16, 31), &sets), 8);
+        for pool in [8, 6, 4] {
+            assert_eq!(capped(pool, Some(8)), pool);
+        }
+        // 5900X, 16 to 23: 4 cores.
+        assert_eq!(cores_of(&ids(16, 23), &sets[..24]), 4);
+        assert_eq!(capped(8, Some(4)), 4);
+        assert_eq!(capped(6, Some(4)), 4);
+        assert_eq!(capped(4, Some(4)), 4);
+        // None set apart: as asked. Never under two.
+        assert_eq!(capped(8, None), 8);
+        assert_eq!(capped(8, Some(1)), 2);
+        assert_eq!(capped(1, Some(4)), 1);
         // None set apart: a quarter of all of them, two to eight.
         for (logical, threads) in [(4, 2), (8, 2), (12, 3), (16, 4), (20, 5), (24, 6), (32, 8), (64, 8)] {
             assert_eq!(list_threads_of(None, logical), threads, "{logical}");

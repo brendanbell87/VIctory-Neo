@@ -1797,7 +1797,8 @@ pub(crate) fn wait_spin() -> u64 {
 }
 
 /// How many threads are kept for [`wide`]: three eighths of the logical processors, 2 to 8
-/// (`VICTORY_WIDE_THREADS=<n>`, 1 to 32, in its place). A quarter of them, 2 to 6, until
+/// (`VICTORY_WIDE_THREADS=<n>`, 1 to 32, in its place), and no more than the cores of our own
+/// ([`crate::cores::helpers`]). A quarter of them, 2 to 6, until
 /// 2026-11-27: on 16 logical processors 4 threads; with 8, the opening's cutscenes had 13
 /// seconds of 256 at 40 ms a frame or more in place of 28, and the stretch in which a scene
 /// streams in 38.9 ms a frame in place of 41.6 (runs v5q, v6q; gameplay not measured, the
@@ -1809,7 +1810,7 @@ fn wide_threads() -> usize {
         tracing::info!(n, "threads kept for refreshes on several threads (VICTORY_WIDE_THREADS)");
         Some(n)
     });
-    asked.unwrap_or_else(|| std::thread::available_parallelism().map_or(4, |n| n.get() * 3 / 8).clamp(2, 8))
+    asked.unwrap_or_else(|| crate::cores::helpers(std::thread::available_parallelism().map_or(4, |n| n.get() * 3 / 8).clamp(2, 8)))
 }
 
 fn workers() -> &'static Workers {
